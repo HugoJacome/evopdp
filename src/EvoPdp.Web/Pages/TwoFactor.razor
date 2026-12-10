@@ -1,0 +1,101 @@
+@page "/seguridad/2fa"
+@layout AuthLayout
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Nav
+
+<PageTitle>Verificación en dos pasos · EvoPDP</PageTitle>
+
+<div class="auth-card" style="max-width:520px">
+    <div class="auth-ico"><MudIcon Icon="@Icons.Material.Outlined.PhonelinkLock" /></div>
+    @if (_codes is not null)
+    {
+        <h1>Guarde sus códigos de recuperación</h1>
+        <p class="lead">Cada código sirve una sola vez si pierde el teléfono. No se volverán a mostrar.</p>
+        <div class="codes mono">
+            @foreach (var c in _codes)
+            {
+                <span>@c</span>
+            }
+        </div>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large" OnClick="@(() => Nav.NavigateTo("/"))">Ya los guardé, continuar</MudButton>
+    }
+    else if (_setup is null)
+    {
+        <h1>Verificación en dos pasos</h1>
+        @if (_error is null)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Secondary" Class="my-6" />
+        }
+        <ErrorBox Error="_error" OnRetry="LoadAsync" />
+    }
+    else
+    {
+        <h1>Configure la verificación en dos pasos</h1>
+        @if (Session.Me?.TwoFactorRequired == true)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">Su rol exige este paso antes de usar la plataforma.</MudAlert>
+        }
+        <ol class="mb-4" style="padding-left:18px;color:var(--tx2);display:grid;gap:6px">
+            <li>Abra una aplicación autenticadora (Google Authenticator, Microsoft Authenticator, FreeOTP…).</li>
+            <li>Agregue una cuenta nueva con la <b>clave de configuración</b>:</li>
+        </ol>
+        <div class="codes mono" style="grid-template-columns:1fr;font-size:15px;letter-spacing:1px">@_setup.SharedKey</div>
+        <p style="font-size:12px;color:var(--tx2)">En el teléfono también puede abrir este <a href="@_setup.AuthenticatorUri">enlace de configuración</a>.</p>
+        <EditForm Model="this" OnValidSubmit="EnableAsync">
+            <MudTextField @bind-Value="_code" Label="Código de 6 dígitos que muestra la aplicación" Variant="Variant.Outlined" InputMode="InputMode.numeric" autocomplete="one-time-code" Class="mt-3" />
+            <ErrorBox Error="_error" />
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large" Class="mt-4" Disabled="_busy">
+                @(_busy ? "Verificando…" : "Activar verificación")
+            </MudButton>
+        </EditForm>
+        @if (Session.Me?.TwoFactorRequired == false)
+        {
+            <MudButton Variant="Variant.Text" FullWidth="true" Class="mt-2" OnClick="@(() => Nav.NavigateTo("/"))">Volver al inicio</MudButton>
+        }
+    }
+</div>
+
+@code {
+    private TwoFactorSetupDto? _setup;
+    private IReadOnlyList<string>? _codes;
+    private string _code = string.Empty;
+    private bool _busy;
+    private ApiError? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var me = await Session.RefreshAsync();
+        if (!me.Ok)
+        {
+            Nav.NavigateTo("/ingresar", replace: true);
+            return;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        var result = await Api.GetAsync<TwoFactorSetupDto>("/api/auth/2fa/setup");
+        _setup = result.Value;
+        _error = result.Error;
+    }
+
+    private async Task EnableAsync()
+    {
+        _busy = true;
+        _error = null;
+        var result = await Api.PostAsync<RecoveryCodesDto>("/api/auth/2fa/enable", new EnableTwoFactorRequest(_code));
+        _busy = false;
+        if (!result.Ok)
+        {
+            _error = result.Error;
+            return;
+        }
+
+        _codes = result.Value!.Codes;
+        await Session.RefreshAsync();
+    }
+}

@@ -1,0 +1,101 @@
+@page "/usuarios"
+@inject ApiClient Api
+
+<PageTitle>Usuarios y roles · EvoPDP</PageTitle>
+
+<div class="crumbs">Administración › Usuarios y roles</div>
+<div class="ph">
+    <div>
+        <h1>Usuarios y roles</h1>
+        <div class="sub">@(_users?.Total ?? 0) usuarios · 6 roles predefinidos · 2FA obligatoria para Administrador, DPD, OSI y Auditor</div>
+    </div>
+</div>
+
+<ErrorBox Error="_error" OnRetry="LoadAsync" />
+
+<MudTabs Elevation="0" Rounded="true" ApplyEffectsToContainer="true" TabPanelsClass="pt-3" Class="card">
+    <MudTabPanel Text="Usuarios">
+        @if (_users is null && _error is null)
+        {
+            <div class="card-b"><MudSkeleton Height="32px" /><MudSkeleton Height="32px" /></div>
+        }
+        else if (_users is not null)
+        {
+            <MudSimpleTable Dense="true" Hover="true" Elevation="0">
+                <thead><tr><th>Nombre</th><th>Correo</th><th>Cargo</th><th>Roles</th><th>2FA</th><th>Último ingreso</th></tr></thead>
+                <tbody>
+                    @foreach (var u in _users.Items)
+                    {
+                        <tr>
+                            <td><span class="d-flex align-center gap-2"><span class="av sm">@MainLayout.Initials(u.FullName)</span><b>@u.FullName</b></span></td>
+                            <td>@u.Email</td>
+                            <td>@u.Position</td>
+                            <td>@foreach (var r in u.Roles) { <span class="chip mr-1">@r</span> }</td>
+                            <td>@if (u.TwoFactorEnabled) { <span class="chip ok">Activa</span> } else { <span class="chip warn">Pendiente</span> }</td>
+                            <td>@(u.LastLoginAtUtc?.ToLocalTime().ToString("dd/MM/yyyy HH:mm") ?? "Nunca")</td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+    </MudTabPanel>
+    <MudTabPanel Text="Matriz de permisos">
+        <div class="card-b" style="overflow-x:auto">
+            <p style="color:var(--tx2);margin-bottom:10px">V ver · E crear y editar · A aprobar o cerrar · X exportar · U solo en sus unidades · — sin acceso</p>
+            @if (_roles is not null)
+            {
+                <MudSimpleTable Dense="true" Elevation="0">
+                    <thead><tr><th>Módulo</th>@foreach (var r in _roles) { <th>@r.Name</th> }</tr></thead>
+                    <tbody>
+                        @foreach (var m in ModuleNames)
+                        {
+                            <tr>
+                                <td><b>@m.Value</b></td>
+                                @foreach (var r in _roles)
+                                {
+                                    <td class="mono">@Letters(r.Permissions.FirstOrDefault(p => p.Module == m.Key))</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </MudSimpleTable>
+            }
+        </div>
+    </MudTabPanel>
+</MudTabs>
+
+@code {
+    private static readonly Dictionary<string, string> ModuleNames = new()
+    {
+        ["dashboard"] = "Inicio / tablero", ["org"] = "Estructura y procesos", ["ropa"] = "RAT", ["assets"] = "Activos de información",
+        ["risk"] = "Riesgos", ["dpia"] = "EIPD", ["controls"] = "Controles y SoA", ["plans"] = "Planes de tratamiento",
+        ["assurance"] = "Auditorías y hallazgos", ["rights"] = "Derechos de titulares", ["breaches"] = "Brechas", ["reporting"] = "Reportes",
+        ["files"] = "Evidencias y documentos", ["users"] = "Usuarios y roles", ["audit"] = "Bitácora", ["settings"] = "Configuración y exportación",
+    };
+
+    private PagedResult<UserListItemDto>? _users;
+    private List<RoleView>? _roles;
+    private ApiError? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var users = await Api.GetAsync<PagedResult<UserListItemDto>>("/api/users?size=100");
+        var roles = await Api.GetAsync<List<RoleView>>("/api/users/roles");
+        _users = users.Value;
+        _roles = roles.Value?.OrderBy(r => Order(r.Name)).ToList();
+        _error = users.Error ?? roles.Error;
+    }
+
+    private static int Order(string role) => Array.IndexOf(["Administrador", "DPD", "OSI", "Dueño de proceso", "Auditor", "Consulta"], role) is var i and >= 0 ? i : 99;
+
+    private static string Letters(ModulePermissionDto? p)
+    {
+        if (p is null || !p.View) { return "—"; }
+        var s = "V" + (p.Edit ? "E" : string.Empty) + (p.Approve ? "A" : string.Empty) + (p.Export ? "X" : string.Empty);
+        return p.UnitsOnly ? s + " (U)" : s;
+    }
+
+    private sealed record RoleView(Guid Id, string Name, bool IsSystem, bool RequiresTwoFactor, List<ModulePermissionDto> Permissions);
+}

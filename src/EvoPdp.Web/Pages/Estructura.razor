@@ -1,0 +1,388 @@
+@page "/estructura"
+@inject ApiClient Api
+@inject SessionState Session
+@inject ISnackbar Snackbar
+
+<PageTitle>Estructura orgánica · EvoPDP</PageTitle>
+
+<div class="crumbs">Gobierno › Estructura y procesos</div>
+<div class="ph">
+    <div>
+        <h1>Estructura orgánica y procesos</h1>
+        <div class="sub">@(_units?.Count ?? 0) unidades · @(_processes?.Count ?? 0) procesos</div>
+    </div>
+    @if (_canEdit)
+    {
+        <div class="acts">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="() => OpenUnit(null)">Nueva unidad</MudButton>
+        </div>
+    }
+</div>
+
+<ErrorBox Error="_error" OnRetry="LoadAsync" />
+
+@if (_units is null && _error is null)
+{
+    <div class="grid-org">
+        <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="420px" Style="border-radius:12px" />
+        <MudSkeleton SkeletonType="SkeletonType.Rectangle" Height="420px" Style="border-radius:12px" />
+    </div>
+}
+else if (_units is { Count: 0 })
+{
+    <div class="card"><div class="empty"><b>Aún no hay unidades</b>Cree la primera unidad (por ejemplo, la Prefectura) para empezar a registrar procesos.
+        @if (_canEdit) { <div class="mt-3"><MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => OpenUnit(null)">Crear unidad</MudButton></div> }
+    </div></div>
+}
+else if (_units is not null)
+{
+    <div class="grid-org">
+        <section class="card" aria-label="Árbol de unidades">
+            <div class="card-h"><h2>Árbol de unidades</h2></div>
+            <div class="card-b" style="padding-bottom:4px">
+                <MudTextField @bind-Value="_filter" Placeholder="Filtrar unidades" Variant="Variant.Outlined" Margin="Margin.Dense"
+                              Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Outlined.Search" Immediate="true" Clearable="true" />
+            </div>
+            <div class="tree" role="tree">
+                @foreach (var u in VisibleUnits())
+                {
+                    <button class="tn @(u.Id == _selected?.Id ? "sel" : null)" role="treeitem" aria-selected="@(u.Id == _selected?.Id)"
+                            style="padding-left:@(8 + u.Depth * 18)px" @onclick="() => Select(u)">
+                        <span class="tw">
+                            @if (HasChildren(u))
+                            {
+                                <span @onclick="() => Toggle(u)" @onclick:stopPropagation="true" aria-label="Expandir o contraer">
+                                    <MudIcon Icon="@(_collapsed.Contains(u.Id) ? Icons.Material.Filled.ChevronRight : Icons.Material.Filled.ExpandMore)" Size="Size.Small" />
+                                </span>
+                            }
+                        </span>
+                        <MudIcon Icon="@TreeIcon(u)" Size="Size.Small" Style="color:var(--tx2)" />
+                        <span>@u.Name</span>
+                        @if (u.ProcessCount > 0) { <span class="cnt">@u.ProcessCount</span> }
+                    </button>
+                }
+            </div>
+        </section>
+
+        @if (_selected is { } s)
+        {
+            <section class="card" aria-label="Detalle de la unidad">
+                <div class="card-h" style="align-items:flex-start;padding:18px">
+                    <div class="auth-ico" style="width:48px;height:48px"><MudIcon Icon="@Icons.Material.Outlined.Domain" /></div>
+                    <div style="flex:1">
+                        <div class="crumbs">@s.Code · @ParentName(s)</div>
+                        <h2 style="font-size:20px">@s.Name</h2>
+                        <div class="mt-1 d-flex gap-2"><span class="chip">@UnitTypeLabel(s.UnitType)</span><span class="chip ok">Activa</span></div>
+                    </div>
+                    @if (_canEdit)
+                    {
+                        <div class="d-flex gap-2 flex-wrap">
+                            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.OpenWith" OnClick="OpenMove">Mover</MudButton>
+                            <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Archive" OnClick="ArchiveAsync">Archivar</MudButton>
+                            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Outlined.Edit" OnClick="() => OpenUnit(s)">Editar</MudButton>
+                        </div>
+                    }
+                </div>
+                <div class="card-b">
+                    <MudGrid Spacing="2">
+                        <MudItem xs="6" md="3"><MudField Label="Código" Variant="Variant.Outlined" Margin="Margin.Dense">@s.Code</MudField></MudItem>
+                        <MudItem xs="6" md="3"><MudField Label="Tipo" Variant="Variant.Outlined" Margin="Margin.Dense">@UnitTypeLabel(s.UnitType)</MudField></MudItem>
+                        <MudItem xs="12" md="6"><MudField Label="Responsable" Variant="Variant.Outlined" Margin="Margin.Dense">@(s.HeadName ?? "Sin asignar")</MudField></MudItem>
+                    </MudGrid>
+                </div>
+                <div class="card-h" style="border-top:1px solid var(--bd2)">
+                    <h2>Procesos</h2><span class="chip mut">@UnitProcesses().Count()</span>
+                    <span class="tsp"></span>
+                    @if (_canEdit) { <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="OpenProcess">Nuevo proceso</MudButton> }
+                </div>
+                @if (!UnitProcesses().Any())
+                {
+                    <div class="empty"><b>Esta unidad no tiene procesos</b>Registre los procesos para vincularlos luego con las actividades del RAT.</div>
+                }
+                else
+                {
+                    <MudSimpleTable Dense="true" Hover="true" Elevation="0">
+                        <thead><tr><th>Código</th><th>Proceso</th><th>Tipo</th><th>Dueño del proceso</th></tr></thead>
+                        <tbody>
+                            @foreach (var p in UnitProcesses())
+                            {
+                                <tr>
+                                    <td class="code">@p.Code</td>
+                                    <td style="font-weight:700">@p.Name</td>
+                                    <td>@ProcessTypeLabel(p.ProcessType)</td>
+                                    <td>@if (p.OwnerName is { } o) { <span class="d-flex align-center gap-2"><span class="av sm">@MainLayout.Initials(o)</span>@o</span> } else { <span class="chip mut">Sin dueño</span> }</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
+                <div class="card-b">
+                    <div class="note"><MudIcon Icon="@Icons.Material.Outlined.Info" Size="Size.Small" /><span>Nada se borra: al archivar, la unidad sale del árbol pero queda en el historial y en la bitácora.</span></div>
+                </div>
+            </section>
+        }
+    </div>
+}
+
+<MudDialog @bind-Visible="_unitDialog" Options="_dialogOptions">
+    <TitleContent><MudText Typo="Typo.h6">@(_editing is null ? "Nueva unidad" : "Editar unidad")</MudText></TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_form.Code" Label="Código *" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" HelperText="Letras, números, punto o guion. Ej.: DTH" />
+        <MudTextField @bind-Value="_form.Name" Label="Nombre *" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
+        <MudSelect @bind-Value="_form.UnitType" Label="Tipo *" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3">
+            @foreach (var t in UnitTypes) { <MudSelectItem Value="@t.Key">@t.Value</MudSelectItem> }
+        </MudSelect>
+        @if (_editing is null)
+        {
+            <MudSelect @bind-Value="_form.ParentId" Label="Unidad superior" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+                @foreach (var u in _units ?? []) { <MudSelectItem Value="@((Guid?)u.Id)">@(new string(' ', u.Depth * 2))@u.Name</MudSelectItem> }
+            </MudSelect>
+        }
+        <ErrorBox Error="_dialogError" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _unitDialog = false">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveUnitAsync" Disabled="_busy">@(_busy ? "Guardando…" : "Guardar")</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_moveDialog" Options="_dialogOptions">
+    <TitleContent><MudText Typo="Typo.h6">Mover «@_selected?.Name»</MudText></TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-3">Las unidades dependientes se mueven con ella.</MudText>
+        <MudSelect @bind-Value="_moveTo" Label="Nueva unidad superior" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true">
+            @foreach (var u in (_units ?? []).Where(u => u.Id != _selected?.Id)) { <MudSelectItem Value="@((Guid?)u.Id)">@(new string(' ', u.Depth * 2))@u.Name</MudSelectItem> }
+        </MudSelect>
+        <ErrorBox Error="_dialogError" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _moveDialog = false">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="MoveAsync" Disabled="_busy">Mover</MudButton>
+    </DialogActions>
+</MudDialog>
+
+<MudDialog @bind-Visible="_processDialog" Options="_dialogOptions">
+    <TitleContent><MudText Typo="Typo.h6">Nuevo proceso en «@_selected?.Name»</MudText></TitleContent>
+    <DialogContent>
+        <MudTextField @bind-Value="_proc.Code" Label="Código *" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" HelperText="Ej.: P-DTH-03" />
+        <MudTextField @bind-Value="_proc.Name" Label="Nombre *" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
+        <MudSelect @bind-Value="_proc.Type" Label="Tipo *" Variant="Variant.Outlined" Margin="Margin.Dense">
+            @foreach (var t in ProcessTypes) { <MudSelectItem Value="@t.Key">@t.Value</MudSelectItem> }
+        </MudSelect>
+        <ErrorBox Error="_dialogError" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => _processDialog = false">Cancelar</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveProcessAsync" Disabled="_busy">Guardar</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    private static readonly Dictionary<string, string> UnitTypes = new()
+    {
+        ["prefectura"] = "Nivel gobernante", ["coordinacion"] = "Coordinación", ["direccion"] = "Dirección",
+        ["jefatura"] = "Jefatura", ["unidad"] = "Unidad", ["empresa_publica"] = "Empresa pública",
+    };
+
+    private static readonly Dictionary<string, string> ProcessTypes = new()
+    {
+        ["gobernante"] = "Gobernante", ["agregador_valor"] = "Agregador de valor", ["apoyo"] = "Apoyo", ["asesoria"] = "Asesoría",
+    };
+
+    private readonly DialogOptions _dialogOptions = new() { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true };
+    private List<OrgUnitDto>? _units;
+    private List<ProcessDto>? _processes;
+    private OrgUnitDto? _selected;
+    private readonly HashSet<Guid> _collapsed = [];
+    private string? _filter;
+    private ApiError? _error;
+    private ApiError? _dialogError;
+    private bool _canEdit;
+    private bool _busy;
+    private bool _unitDialog;
+    private bool _moveDialog;
+    private bool _processDialog;
+    private OrgUnitDto? _editing;
+    private UnitForm _form = new();
+    private Guid? _moveTo;
+    private ProcessForm _proc = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _canEdit = Session.Can("org", "edit");
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        var units = await Api.GetAsync<List<OrgUnitDto>>("/api/org/units");
+        var processes = await Api.GetAsync<List<ProcessDto>>("/api/org/processes");
+        _error = units.Error ?? processes.Error;
+        _units = units.Value;
+        _processes = processes.Value;
+        _selected = _units?.FirstOrDefault(u => u.Id == _selected?.Id) ?? _units?.FirstOrDefault(u => u.Code == "DTH") ?? _units?.FirstOrDefault();
+    }
+
+    private IEnumerable<OrgUnitDto> VisibleUnits()
+    {
+        if (_units is null)
+        {
+            return [];
+        }
+
+        if (!string.IsNullOrWhiteSpace(_filter))
+        {
+            return _units.Where(u => u.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase) || u.Code.Contains(_filter, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var hidden = new HashSet<Guid>();
+        var result = new List<OrgUnitDto>();
+        foreach (var u in _units)
+        {
+            if (u.ParentId is { } p && (hidden.Contains(p) || _collapsed.Contains(p)))
+            {
+                hidden.Add(u.Id);
+                continue;
+            }
+
+            result.Add(u);
+        }
+
+        return result;
+    }
+
+    private string TreeIcon(OrgUnitDto u)
+    {
+        if (u.Depth == 0)
+        {
+            return Icons.Material.Outlined.AccountBalance;
+        }
+
+        return HasChildren(u) ? Icons.Material.Outlined.FolderOpen : Icons.Material.Outlined.Domain;
+    }
+
+    private bool HasChildren(OrgUnitDto u) => _units?.Any(x => x.ParentId == u.Id) == true;
+
+    private void Toggle(OrgUnitDto u)
+    {
+        if (!_collapsed.Remove(u.Id))
+        {
+            _collapsed.Add(u.Id);
+        }
+    }
+
+    private void Select(OrgUnitDto u) => _selected = u;
+
+    private string ParentName(OrgUnitDto u) => _units?.FirstOrDefault(x => x.Id == u.ParentId)?.Name ?? "Nivel superior";
+
+    private IEnumerable<ProcessDto> UnitProcesses() => _processes?.Where(p => p.OrgUnitId == _selected?.Id) ?? [];
+
+    private static string UnitTypeLabel(string t) => UnitTypes.GetValueOrDefault(t, t);
+
+    private static string ProcessTypeLabel(string t) => ProcessTypes.GetValueOrDefault(t, t);
+
+    private void OpenUnit(OrgUnitDto? unit)
+    {
+        _editing = unit;
+        _dialogError = null;
+        _form = unit is null
+            ? new UnitForm { UnitType = "direccion", ParentId = _selected?.Id }
+            : new UnitForm { Code = unit.Code, Name = unit.Name, UnitType = unit.UnitType, ParentId = unit.ParentId };
+        _unitDialog = true;
+    }
+
+    private async Task SaveUnitAsync()
+    {
+        _busy = true;
+        var body = new SaveOrgUnitRequest(_form.Code, _form.Name, _form.UnitType, _form.ParentId, null, null);
+        var result = _editing is null
+            ? await Api.PostAsync<object>("/api/org/units", body)
+            : await Api.PutAsync<object>($"/api/org/units/{_editing.Id}", body);
+        _busy = false;
+        if (!result.Ok)
+        {
+            _dialogError = result.Error;
+            return;
+        }
+
+        _unitDialog = false;
+        Snackbar.Add(_editing is null ? "Unidad creada." : "Cambios guardados.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private void OpenMove()
+    {
+        _dialogError = null;
+        _moveTo = _selected?.ParentId;
+        _moveDialog = true;
+    }
+
+    private async Task MoveAsync()
+    {
+        _busy = true;
+        var result = await Api.PostAsync<object>($"/api/org/units/{_selected!.Id}/move", new MoveOrgUnitRequest(_moveTo));
+        _busy = false;
+        if (!result.Ok)
+        {
+            _dialogError = result.Error;
+            return;
+        }
+
+        _moveDialog = false;
+        Snackbar.Add("Unidad movida con sus dependientes.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task ArchiveAsync()
+    {
+        var result = await Api.DeleteAsync<object>($"/api/org/units/{_selected!.Id}");
+        if (!result.Ok)
+        {
+            Snackbar.Add(result.Error!.Message, Severity.Warning);
+            return;
+        }
+
+        Snackbar.Add("Unidad archivada. El cambio quedó en la bitácora.", Severity.Success);
+        _selected = null;
+        await LoadAsync();
+    }
+
+    private void OpenProcess()
+    {
+        _dialogError = null;
+        _proc = new ProcessForm { Type = "apoyo" };
+        _processDialog = true;
+    }
+
+    private async Task SaveProcessAsync()
+    {
+        _busy = true;
+        var result = await Api.PostAsync<object>("/api/org/processes", new SaveProcessRequest(_proc.Code, _proc.Name, _proc.Type, _selected!.Id, null, null));
+        _busy = false;
+        if (!result.Ok)
+        {
+            _dialogError = result.Error;
+            return;
+        }
+
+        _processDialog = false;
+        Snackbar.Add("Proceso creado.", Severity.Success);
+        await LoadAsync();
+    }
+
+    private sealed class UnitForm
+    {
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string UnitType { get; set; } = "direccion";
+        public Guid? ParentId { get; set; }
+    }
+
+    private sealed class ProcessForm
+    {
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public string Type { get; set; } = "apoyo";
+    }
+}

@@ -1,0 +1,11 @@
+bin/
+obj/
+*.user
+.vs/
+.idea/
+TestResults/
+coverage*/
+*.log
+deploy/.env
+deploy/secrets/
+data/

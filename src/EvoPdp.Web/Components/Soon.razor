@@ -1,0 +1,9 @@
+<span class="ni soon" aria-disabled="true" title="Disponible en la fase @Phase">
+    <MudIcon Icon="@Icon" /> @Text <span class="tag">F@(Phase)</span>
+</span>
+
+@code {
+    [Parameter, EditorRequired] public string Icon { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public string Text { get; set; } = string.Empty;
+    [Parameter] public string Phase { get; set; } = string.Empty;
+}

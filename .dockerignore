@@ -1,0 +1,7 @@
+**/bin
+**/obj
+**/TestResults
+.git
+tests
+deploy/.env
+deploy/secrets

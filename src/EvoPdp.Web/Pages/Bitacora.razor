@@ -1,0 +1,119 @@
+@page "/bitacora"
+@inject ApiClient Api
+
+<PageTitle>Bitácora · EvoPDP</PageTitle>
+
+<div class="crumbs">Administración › Bitácora</div>
+<div class="ph">
+    <div>
+        <h1>Bitácora</h1>
+        <div class="sub">Registro inmutable de ingresos, cambios, aprobaciones y exportaciones. Cada fila encadena el hash de la anterior.</div>
+    </div>
+    <div class="acts">
+        @if (_chain is { } c)
+        {
+            @if (c.IsValid) { <span class="chip ok" style="align-self:center"><MudIcon Icon="@Icons.Material.Outlined.Verified" Size="Size.Small" /> Cadena íntegra · @c.Checked registros</span> }
+            else { <span class="chip" style="align-self:center;background:#FBE4E4;color:#8E2424">Cadena alterada desde el registro @c.FirstBrokenId</span> }
+        }
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Outlined.Rule" OnClick="VerifyAsync" Disabled="_verifying">@(_verifying ? "Verificando…" : "Verificar integridad")</MudButton>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-b d-flex gap-3 flex-wrap" style="border-bottom:1px solid var(--bd2)">
+        <MudSelect T="string" @bind-Value="_module" Label="Módulo" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Style="min-width:200px">
+            @foreach (var m in Modules) { <MudSelectItem Value="@m.Key">@m.Value</MudSelectItem> }
+        </MudSelect>
+        <MudSelect T="string" @bind-Value="_action" Label="Acción" Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Style="min-width:200px">
+            @foreach (var a in Actions) { <MudSelectItem Value="@a.Key">@a.Value</MudSelectItem> }
+        </MudSelect>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="() => LoadAsync(1)">Filtrar</MudButton>
+    </div>
+    <ErrorBox Error="_error" OnRetry="() => LoadAsync(_page)" />
+    @if (_data is null && _error is null)
+    {
+        <div class="card-b"><MudSkeleton Height="32px" /><MudSkeleton Height="32px" /><MudSkeleton Height="32px" /></div>
+    }
+    else if (_data is { Total: 0 })
+    {
+        <div class="empty"><b>Sin registros para este filtro</b><MudButton Variant="Variant.Text" OnClick="ClearAsync">Limpiar filtros</MudButton></div>
+    }
+    else if (_data is not null)
+    {
+        <MudSimpleTable Dense="true" Hover="true" Elevation="0">
+            <thead><tr><th>#</th><th>Fecha y hora</th><th>Usuario</th><th>IP</th><th>Módulo</th><th>Acción</th><th>Registro</th><th>Detalle</th></tr></thead>
+            <tbody>
+                @foreach (var e in _data.Items)
+                {
+                    <tr>
+                        <td class="mono">@e.Id</td>
+                        <td style="white-space:nowrap">@e.OccurredAtUtc.ToLocalTime().ToString("dd/MM/yyyy HH:mm:ss")</td>
+                        <td>@(e.UserName ?? "Sistema")</td>
+                        <td class="mono">@e.Ip</td>
+                        <td>@Modules.GetValueOrDefault(e.Module, e.Module)</td>
+                        <td><span class="chip @(e.Action.Contains("fail") || e.Action.Contains("locked") ? "warn" : "mut")">@Actions.GetValueOrDefault(e.Action, e.Action)</span></td>
+                        <td>@(e.EntityCode ?? e.EntityType)</td>
+                        <td class="mono" style="max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="@e.Diff">@e.Diff</td>
+                    </tr>
+                }
+            </tbody>
+        </MudSimpleTable>
+        <div class="card-b d-flex align-center gap-2">
+            <span style="color:var(--tx2)">@_data.Total registros</span>
+            <span class="tsp" style="flex:1"></span>
+            <MudPagination Count="@Pages" Selected="_page" SelectedChanged="LoadAsync" Size="Size.Small" />
+        </div>
+    }
+</div>
+
+@code {
+    private static readonly Dictionary<string, string> Modules = new()
+    {
+        ["users"] = "Usuarios y acceso", ["org"] = "Estructura", ["settings"] = "Configuración", ["audit"] = "Bitácora",
+    };
+
+    private static readonly Dictionary<string, string> Actions = new()
+    {
+        ["login"] = "Ingreso", ["login_failed"] = "Ingreso fallido", ["login_locked_out"] = "Cuenta bloqueada", ["logout"] = "Salida",
+        ["2fa_enabled"] = "2FA activada", ["recovery_code_used"] = "Código de recuperación usado", ["create"] = "Creación",
+        ["update"] = "Modificación", ["archive"] = "Archivo", ["move"] = "Movimiento", ["roles_assigned"] = "Roles asignados", ["export"] = "Exportación",
+    };
+
+    private PagedResult<AuditEntryDto>? _data;
+    private AuditChainStatusDto? _chain;
+    private ApiError? _error;
+    private string? _module;
+    private string? _action;
+    private int _page = 1;
+    private bool _verifying;
+
+    private int Pages => _data is null ? 1 : (int)Math.Max(1, Math.Ceiling(_data.Total / (double)_data.Size));
+
+    protected override Task OnInitializedAsync() => LoadAsync(1);
+
+    private async Task LoadAsync(int page)
+    {
+        _page = page;
+        _error = null;
+        var url = $"/api/audit?page={page}&size=25";
+        if (!string.IsNullOrEmpty(_module)) { url += $"&module={_module}"; }
+        if (!string.IsNullOrEmpty(_action)) { url += $"&action={_action}"; }
+        var result = await Api.GetAsync<PagedResult<AuditEntryDto>>(url);
+        _data = result.Value;
+        _error = result.Error;
+    }
+
+    private Task ClearAsync()
+    {
+        _module = null;
+        _action = null;
+        return LoadAsync(1);
+    }
+
+    private async Task VerifyAsync()
+    {
+        _verifying = true;
+        _chain = (await Api.GetAsync<AuditChainStatusDto>("/api/audit/verify")).Value;
+        _verifying = false;
+    }
+}

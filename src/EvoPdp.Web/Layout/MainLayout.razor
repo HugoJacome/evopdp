@@ -1,0 +1,70 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject SessionState Session
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+@if (Session.Me is null)
+{
+    <div class="boot"><div class="boot-logo"></div><p>Cargando…</p></div>
+}
+else
+{
+    <div class="app">
+        <NavMenu />
+        <div class="main">
+            <header class="top">
+                <span class="tsp"></span>
+                <MudTooltip Text="Cerrar sesión">
+                    <MudIconButton Icon="@Icons.Material.Outlined.Logout" aria-label="Cerrar sesión" OnClick="LogoutAsync" />
+                </MudTooltip>
+                <div class="who">
+                    <div class="av" aria-hidden="true">@Initials(Session.Me.FullName)</div>
+                    <div><b>@Session.Me.FullName</b><small>@string.Join(", ", Session.Me.Roles)</small></div>
+                </div>
+            </header>
+            <div class="content">
+                @Body
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        Api.Unauthorized += OnUnauthorized;
+        if (Session.Me is null)
+        {
+            var me = await Session.RefreshAsync();
+            if (!me.Ok)
+            {
+                Nav.NavigateTo("/ingresar", replace: true);
+                return;
+            }
+        }
+
+        if (Session.Me!.TwoFactorRequired)
+        {
+            Nav.NavigateTo("/seguridad/2fa", replace: true);
+        }
+    }
+
+    private void OnUnauthorized()
+    {
+        Session.Clear();
+        Nav.NavigateTo("/ingresar", replace: true);
+    }
+
+    private async Task LogoutAsync()
+    {
+        await Api.PostAsync<object>("/api/auth/logout", null);
+        Session.Clear();
+        Nav.NavigateTo("/ingresar", replace: true);
+    }
+
+    public static string Initials(string name) =>
+        string.Concat(name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(p => char.ToUpperInvariant(p[0])));
+
+    public void Dispose() => Api.Unauthorized -= OnUnauthorized;
+}

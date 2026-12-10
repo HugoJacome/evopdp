@@ -1,0 +1,123 @@
+@page "/ingresar"
+@layout AuthLayout
+@inject ApiClient Api
+@inject SessionState Session
+@inject NavigationManager Nav
+
+<PageTitle>Ingresar · EvoPDP</PageTitle>
+
+<div class="auth-card">
+    @if (_step == Step.Password)
+    {
+        <div class="auth-ico"><MudIcon Icon="@Icons.Material.Outlined.Login" /></div>
+        <h1>Ingresar</h1>
+        <p class="lead">Use el correo institucional y la contraseña que le asignó el administrador.</p>
+        <EditForm Model="_login" OnValidSubmit="LoginAsync">
+            <MudTextField @bind-Value="_login.Email" Label="Correo institucional" Variant="Variant.Outlined" InputType="InputType.Email"
+                          Required="true" RequiredError="Escriba su correo" autocomplete="username" Class="mb-3" />
+            <MudTextField @bind-Value="_login.Password" Label="Contraseña" Variant="Variant.Outlined" InputType="InputType.Password"
+                          Required="true" RequiredError="Escriba su contraseña" autocomplete="current-password" />
+            <ErrorBox Error="_error" />
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large" Class="mt-4" Disabled="_busy">
+                @(_busy ? "Verificando…" : "Ingresar")
+            </MudButton>
+        </EditForm>
+    }
+    else
+    {
+        <div class="auth-ico"><MudIcon Icon="@Icons.Material.Outlined.PhonelinkLock" /></div>
+        <h1>Verificación en dos pasos</h1>
+        @if (_recovery)
+        {
+            <p class="lead">Escriba uno de sus códigos de recuperación. Cada código sirve una sola vez.</p>
+        }
+        else
+        {
+            <p class="lead">Abra su aplicación autenticadora y escriba el código de 6 dígitos para <b>@_login.Email</b>.</p>
+        }
+        <EditForm Model="_login" OnValidSubmit="VerifyAsync">
+            <MudTextField @bind-Value="_code" Label="@(_recovery ? "Código de recuperación" : "Código de 6 dígitos")" Variant="Variant.Outlined"
+                          autocomplete="one-time-code" InputMode="@(_recovery ? InputMode.text : InputMode.numeric)" HelperText="@(_recovery ? null : "El código cambia cada 30 segundos.")" />
+            <ErrorBox Error="_error" />
+            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large" Class="mt-4" Disabled="_busy">
+                @(_busy ? "Verificando…" : "Verificar e ingresar")
+            </MudButton>
+        </EditForm>
+        <div class="d-flex justify-space-between mt-3">
+            <MudLink OnClick="() => { _recovery = !_recovery; _code = string.Empty; }" Typo="Typo.body2" Style="font-weight:700">
+                @(_recovery ? "Usar la aplicación autenticadora" : "Usar un código de recuperación")
+            </MudLink>
+            <MudLink OnClick="() => { _step = Step.Password; _error = null; }" Typo="Typo.body2" Color="Color.Default">Volver</MudLink>
+        </div>
+    }
+    <div class="note mt-5">
+        <MudIcon Icon="@Icons.Material.Outlined.Lock" Size="Size.Small" />
+        <span>Tras 5 intentos fallidos la cuenta se bloquea 15 minutos y el intento queda en la bitácora.</span>
+    </div>
+</div>
+
+@code {
+    private enum Step { Password, Code }
+
+    private readonly LoginModel _login = new();
+    private Step _step = Step.Password;
+    private string _code = string.Empty;
+    private bool _recovery;
+    private bool _busy;
+    private ApiError? _error;
+
+    private async Task LoginAsync()
+    {
+        _busy = true;
+        _error = null;
+        var result = await Api.PostAsync<LoginResponse>("/api/auth/login", new LoginRequest(_login.Email, _login.Password));
+        _busy = false;
+        if (!result.Ok)
+        {
+            _error = result.Error;
+            return;
+        }
+
+        if (result.Value!.Status == "2fa_required")
+        {
+            _step = Step.Code;
+            return;
+        }
+
+        await EnterAsync();
+    }
+
+    private async Task VerifyAsync()
+    {
+        _busy = true;
+        _error = null;
+        var result = await Api.PostAsync<LoginResponse>("/api/auth/login/2fa", new TwoFactorRequest(_code, _recovery));
+        _busy = false;
+        if (!result.Ok)
+        {
+            _error = result.Error;
+            if (result.Error!.Code == "locked_out")
+            {
+                _step = Step.Password;
+            }
+
+            return;
+        }
+
+        await EnterAsync();
+    }
+
+    private async Task EnterAsync()
+    {
+        _login.Password = string.Empty;
+        await Session.RefreshAsync();
+        Nav.NavigateTo(Session.Me?.TwoFactorRequired == true ? "/seguridad/2fa" : "/");
+    }
+
+    private sealed class LoginModel
+    {
+        public string Email { get; set; } = string.Empty;
+
+        public string Password { get; set; } = string.Empty;
+    }
+}

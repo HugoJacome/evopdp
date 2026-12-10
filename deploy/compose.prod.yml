@@ -1,0 +1,75 @@
+# Production on the Hostinger VPS: docker compose -f deploy/compose.prod.yml --env-file deploy/.env up -d --build
+# Secrets live only in deploy/.env (not committed). See deploy/.env.example.
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on: [app]
+
+  app:
+    build: { context: .., target: app }
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      ConnectionStrings__App: Host=postgres;Database=evopdp;Username=evopdp_app;Password=${APP_DB_PASSWORD}
+      ConnectionStrings__Admin: Host=postgres;Database=evopdp;Username=evopdp_owner;Password=${OWNER_DB_PASSWORD}
+      Database__MigrateOnStartup: "true"
+      Database__AppRolePassword: ${APP_DB_PASSWORD}
+      DataProtection__KeysPath: /data/keys
+    volumes:
+      - app-keys:/data/keys
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  worker:
+    build: { context: .., target: worker }
+    restart: unless-stopped
+    environment:
+      ConnectionStrings__App: Host=postgres;Database=evopdp;Username=evopdp_app;Password=${APP_DB_PASSWORD}
+    depends_on: [app]
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: evopdp
+      POSTGRES_USER: evopdp_owner
+      POSTGRES_PASSWORD: ${OWNER_DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U evopdp_owner -d evopdp"]
+      interval: 10s
+      retries: 10
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGUSER: evopdp_owner
+      PGPASSWORD: ${OWNER_DB_PASSWORD}
+      PGDATABASE: evopdp
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE}
+      RETENTION_DAYS: "7"
+    volumes:
+      - ./backup/backup.sh:/backup.sh:ro
+      - backups:/backups
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  caddy-data:
+  caddy-config:
+  app-keys:
+  pgdata:
+  backups:

@@ -1,0 +1,47 @@
+@inject SessionState Session
+
+<nav class="side" aria-label="Menú principal">
+    <div class="brand">
+        <div class="logo"><MudIcon Icon="@Icons.Material.Filled.Shield" Style="color:#fff" /></div>
+        <div><b>EvoPDP</b><small>GRC · Protección de Datos</small></div>
+    </div>
+    <div class="nav">
+        <NavLink class="ni" href="/" Match="NavLinkMatch.All"><MudIcon Icon="@Icons.Material.Outlined.SpaceDashboard" /> Inicio</NavLink>
+
+        <div class="ng">Gobierno</div>
+        @if (Session.Can("org"))
+        {
+            <NavLink class="ni" href="/estructura"><MudIcon Icon="@Icons.Material.Outlined.AccountTree" /> Estructura y procesos</NavLink>
+        }
+
+        <div class="ng">Protección de datos</div>
+        <Soon Icon="@Icons.Material.Outlined.ListAlt" Text="Actividades (RAT)" Phase="2" />
+        <Soon Icon="@Icons.Material.Outlined.PersonSearch" Text="Derechos de titulares" Phase="6" />
+        <Soon Icon="@Icons.Material.Outlined.Warning" Text="Brechas de seguridad" Phase="6" />
+
+        <div class="ng">Seguridad y riesgos</div>
+        <Soon Icon="@Icons.Material.Outlined.Inventory2" Text="Activos de información" Phase="2" />
+        <Soon Icon="@Icons.Material.Outlined.GridView" Text="Riesgos" Phase="3" />
+        <Soon Icon="@Icons.Material.Outlined.Policy" Text="Evaluaciones de impacto" Phase="3" />
+        <Soon Icon="@Icons.Material.Outlined.VerifiedUser" Text="Controles y SoA" Phase="4" />
+        <Soon Icon="@Icons.Material.Outlined.TaskAlt" Text="Planes de tratamiento" Phase="4" />
+
+        <div class="ng">Aseguramiento</div>
+        <Soon Icon="@Icons.Material.Outlined.FactCheck" Text="Auditorías y hallazgos" Phase="5" />
+
+        <div class="ng">Administración</div>
+        @if (Session.Can("users"))
+        {
+            <NavLink class="ni" href="/usuarios"><MudIcon Icon="@Icons.Material.Outlined.Group" /> Usuarios y roles</NavLink>
+        }
+        @if (Session.Can("audit"))
+        {
+            <NavLink class="ni" href="/bitacora"><MudIcon Icon="@Icons.Material.Outlined.History" /> Bitácora</NavLink>
+        }
+        <NavLink class="ni" href="/seguridad/2fa"><MudIcon Icon="@Icons.Material.Outlined.PhonelinkLock" /> Mi verificación en dos pasos</NavLink>
+    </div>
+    <div class="ent">
+        <MudIcon Icon="@Icons.Material.Outlined.AccountBalance" Style="color:#fff" />
+        <div><b>@Session.Me?.TenantName</b><small>Entidad · Plan institucional</small></div>
+    </div>
+</nav>

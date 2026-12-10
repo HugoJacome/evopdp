@@ -1,0 +1,48 @@
+@page "/"
+@inject ApiClient Api
+@inject SessionState Session
+
+<PageTitle>Inicio · EvoPDP</PageTitle>
+
+<div class="crumbs">@Session.Me?.TenantName</div>
+<div class="ph">
+    <div>
+        <h1>Hola, @Session.Me?.FullName.Split(' ')[0]</h1>
+        <div class="sub">El tablero de cumplimiento se activa en la fase 3a, cuando existan actividades del RAT y riesgos.</div>
+    </div>
+</div>
+
+<div class="kpis">
+    <div class="kpi"><small>Unidades orgánicas</small><b>@(_units?.ToString() ?? "—")</b></div>
+    <div class="kpi"><small>Procesos</small><b>@(_processes?.ToString() ?? "—")</b></div>
+    <div class="kpi"><small>Sus roles</small><b style="font-size:16px;margin-top:10px">@string.Join(", ", Session.Me?.Roles ?? [])</b></div>
+    <div class="kpi"><small>Verificación en dos pasos</small><b style="font-size:16px;margin-top:10px">
+        @if (Session.Me?.TwoFactorEnabled == true) { <span class="chip ok">Activa</span> } else { <span class="chip warn">Pendiente</span> }
+    </b></div>
+</div>
+
+<div class="card">
+    <div class="card-h"><h2>Qué puede hacer hoy (fase 1)</h2></div>
+    <div class="card-b" style="display:grid;gap:8px">
+        @if (Session.Can("org")) { <div><MudLink Href="/estructura">Revisar la estructura orgánica y los procesos</MudLink></div> }
+        @if (Session.Can("users")) { <div><MudLink Href="/usuarios">Ver usuarios, roles y la matriz de permisos</MudLink></div> }
+        @if (Session.Can("audit")) { <div><MudLink Href="/bitacora">Consultar la bitácora y verificar su integridad</MudLink></div> }
+        <div><MudLink Href="/seguridad/2fa">Configurar su verificación en dos pasos</MudLink></div>
+    </div>
+</div>
+
+@code {
+    private int? _units;
+    private int? _processes;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Session.Can("org"))
+        {
+            return;
+        }
+
+        _units = (await Api.GetAsync<List<OrgUnitDto>>("/api/org/units")).Value?.Count;
+        _processes = (await Api.GetAsync<List<ProcessDto>>("/api/org/processes")).Value?.Count;
+    }
+}

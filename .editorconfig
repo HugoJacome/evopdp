@@ -1,0 +1,36 @@
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{csproj,props,json,yml,yaml,razor,html,css}]
+indent_size = 2
+
+[*.cs]
+csharp_style_namespace_declarations = file_scoped:warning
+dotnet_sort_system_directives_first = true
+csharp_using_directive_placement = outside_namespace:warning
+# Result<T>.Ok/Fail factories are the intended API.
+dotnet_diagnostic.CA1000.severity = none
+# Domain names (RolePermission) follow the data model, not .NET naming suffix rules.
+dotnet_diagnostic.CA1711.severity = none
+# "Shared" is the project name agreed in SPEC §7; no VB consumers.
+dotnet_diagnostic.CA1716.severity = none
+# Minimal API handlers and EF entities: argument null checks are done by the framework.
+dotnet_diagnostic.CA1062.severity = none
+# UI and error texts are Spanish by design; no resource files in phase 1.
+dotnet_diagnostic.CA1303.severity = none
+# Tracked as TODO comments are allowed only with an issue reference.
+dotnet_diagnostic.S1135.severity = suggestion
+
+[tests/**.cs]
+# Test method names use underscores (Given_When_Then).
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA2007.severity = none
+
+[**/Migrations/*.cs]
+generated_code = true

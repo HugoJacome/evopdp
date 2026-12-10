@@ -1,0 +1,15 @@
+@if (Error is not null)
+{
+    <MudAlert Severity="Severity.Error" Variant="Variant.Text" Dense="true" Class="my-3">
+        @Error.Message
+        @if (OnRetry.HasDelegate)
+        {
+            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Error" OnClick="OnRetry" Class="ml-2">Reintentar</MudButton>
+        }
+    </MudAlert>
+}
+
+@code {
+    [Parameter] public ApiError? Error { get; set; }
+    [Parameter] public EventCallback OnRetry { get; set; }
+}
